@@ -1,0 +1,106 @@
+
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FireGuard QR Scanner</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #111;
+      color: white;
+      font-family: Arial, sans-serif;
+      text-align: center;
+    }
+    h2 { color: #ef4444; }
+    #qr-reader {
+      width: 100%;
+      max-width: 420px;
+      margin: 20px auto;
+    }
+    button {
+      padding: 12px 22px;
+      border: 0;
+      border-radius: 8px;
+      background: #dc2626;
+      color: white;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    #status { margin: 16px; color: #fbbf24; }
+    #result { color: #86efac; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h2>FireGuard QR Scanner</h2>
+  <p>สแกน QR Code เพื่อค้นหาข้อมูลถังดับเพลิง</p>
+  <div id="qr-reader"></div>
+  <p id="status">กำลังเตรียมกล้อง...</p>
+  <p id="result"></p>
+  <button onclick="stopScanner()">ปิดกล้อง</button>
+
+  <script>
+    let scanner = null;
+    let processed = false;
+
+    async function startScanner() {
+      const status = document.getElementById('status');
+
+      try {
+        status.textContent = 'กำลังตรวจหากล้อง...';
+        const cameras = await Html5Qrcode.getCameras();
+
+        if (!cameras || cameras.length === 0) {
+          throw new Error('ไม่พบกล้อง');
+        }
+
+        scanner = new Html5Qrcode('qr-reader');
+
+        await scanner.start(
+          cameras[0].id,
+          { fps: 10, qrbox: { width: 250, height: 250 } },
+          async function(decodedText) {
+            if (processed) return;
+            processed = true;
+
+            const code = String(decodedText).trim();
+            document.getElementById('result').textContent =
+              'รหัสที่สแกนได้: ' + code;
+            status.textContent = 'สแกนสำเร็จ';
+
+            await stopScanner();
+
+            if (window.opener && !window.opener.closed) {
+              window.opener.postMessage({
+                type: 'FIREGUARD_QR_RESULT',
+                code: code
+              }, '*');
+              status.textContent = 'ส่งรหัสกลับ FireGuard แล้ว';
+            } else {
+              status.textContent =
+                'ไม่พบหน้าต่าง FireGuard กรุณาคัดลอกรหัสนี้';
+            }
+          },
+          function() {}
+        );
+
+        status.textContent = 'เปิดกล้องแล้ว กรุณาสแกน QR Code';
+      } catch (error) {
+        status.textContent =
+          'เปิดกล้องไม่สำเร็จ: ' + error.message;
+      }
+    }
+
+    async function stopScanner() {
+      if (scanner && scanner.isScanning) {
+        await scanner.stop();
+      }
+    }
+
+    startScanner();
+  </script>
+</body>
+</html>
